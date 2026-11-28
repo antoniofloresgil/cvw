@@ -76,8 +76,8 @@
       "message": "Coherence banks require private MSI and a power-of-two count"
     },
     {
-      "when": "NCORES == 1 or not (PRIVATE_ICACHE or CACHE_TO_CACHE or CACHE_BURSTS or MESI or LOCAL_DCACHE_READS or LOCAL_DCACHE_WRITES) or PRIVATE_DCACHE",
-      "message": "Private I-cache/local paths require private MSI data caches"
+      "when": "NCORES == 1 or not (PRIVATE_ICACHE or CACHE_TO_CACHE or CACHE_BURSTS or MESI or LOCAL_DCACHE_READS or LOCAL_DCACHE_WRITES) or PRIVATE_DCACHE or COHERENT_L1 and not (PRIVATE_ICACHE or CACHE_BURSTS or MESI or LOCAL_DCACHE_READS or LOCAL_DCACHE_WRITES)",
+      "message": "Private I-cache/local paths require private MSI data caches; cache-to-cache transfer needs private MSI or coherent L1 caches"
     },
     {
       "when": "not (NCORES > 1 and PRIVATE_DCACHE and SHARED_CACHE)",

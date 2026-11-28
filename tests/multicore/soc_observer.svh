@@ -70,6 +70,13 @@
     end else begin : counters
         assign LocalCompletions = 0;
     end
+    // Beats of the coherent L1's line reads answered from a snooped line (CACHE_TO_CACHE), not from memory
+    int unsigned ForwardedBeats = 0;
+    if (NCORES > 1 && COHERENT_L1 && CACHE_TO_CACHE) begin : forwarded
+        always @(posedge clk)
+            if (!reset && dut.memory_system.coherence.controller.FwdData && dut.memory_system.coherence.controller.UpHREADY)
+                ForwardedBeats <= ForwardedBeats + 1;
+    end
     always @(posedge clk) begin
         if (!reset && dut.uncoregen.uncore.PSEL[3] && dut.uncoregen.uncore.PWRITE &&
             dut.uncoregen.uncore.PENABLE && dut.uncoregen.uncore.PREADY[3] &&
