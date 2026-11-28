@@ -161,7 +161,7 @@ def from_args(args, ahbw=64, linux=False, cores=None, base=None):
         alias = next((a for a, k in ALIASES.items() if k == key), key.lower())
         value = getattr(args, alias, None)
         if value is not None:
-            overrides[key] = value if key != 'NCORES' or not isinstance(value, list) else value[0]
+            overrides[key] = int(value) if isinstance(value, bool) else value if key != 'NCORES' or not isinstance(value, list) else value[0]
     if cores is not None:
         overrides['NCORES'] = cores
     name = args.profile
