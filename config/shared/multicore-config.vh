@@ -27,7 +27,7 @@ endfunction
 function automatic int multicore_config_error(input cvw_t P, input multicore_t M);
   if (!((M.NCORES >= 1) && (M.NCORES <= 4095))) return 1;
   if (!(multicore_power2(M.COHERENCE_BANKS) && ((M.NCORES == 1) || (M.COHERENCE_BANKS == 1) || M.PRIVATE_DCACHE))) return 2;
-  if (!((M.NCORES == 1) || (!(M.PRIVATE_ICACHE || M.CACHE_TO_CACHE || M.CACHE_BURSTS || M.MESI || M.LOCAL_DCACHE_READS || M.LOCAL_DCACHE_WRITES)) || M.PRIVATE_DCACHE)) return 3;
+  if (!((M.NCORES == 1) || (!(M.PRIVATE_ICACHE || M.CACHE_TO_CACHE || M.CACHE_BURSTS || M.MESI || M.LOCAL_DCACHE_READS || M.LOCAL_DCACHE_WRITES)) || M.PRIVATE_DCACHE || (M.COHERENT_L1 && (!(M.PRIVATE_ICACHE || M.CACHE_BURSTS || M.MESI || M.LOCAL_DCACHE_READS || M.LOCAL_DCACHE_WRITES))))) return 3;
   if (!(!((M.NCORES > 1) && M.PRIVATE_DCACHE && M.SHARED_CACHE))) return 4;
   if (!((!M.SHARED_CACHE) || (multicore_power2(M.SHARED_CACHE_WORDS) && (M.SHARED_CACHE_WORDS >= 2)))) return 5;
   if (!((!((M.NCORES > 1) && M.PRIVATE_DCACHE)) || (multicore_power2(M.PRIVATE_DCACHE_WORDS) && multicore_power2(M.PRIVATE_DCACHE_LINE_WORDS) && (M.PRIVATE_DCACHE_WORDS >= ((2 * M.COHERENCE_BANKS) * M.PRIVATE_DCACHE_LINE_WORDS))))) return 6;
@@ -45,7 +45,7 @@ function automatic string multicore_config_message(input int error);
   case (error)
     1: return "NCORES outside the addressable CLINT register range; this is not a verified hart-count limit";
     2: return "Coherence banks require private MSI and a power-of-two count";
-    3: return "Private I-cache/local paths require private MSI data caches";
+    3: return "Private I-cache/local paths require private MSI data caches; cache-to-cache transfer needs private MSI or coherent L1 caches";
     4: return "Select private MSI data caches or the shared cache, not both";
     5: return "Shared cache requires power-of-two WORDS >= 2";
     6: return "Each coherence bank needs power-of-two private DCACHE capacity and at least two complete lines";

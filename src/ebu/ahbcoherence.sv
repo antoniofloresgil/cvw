@@ -16,11 +16,19 @@
 // The controller sits between ahbmulticore's downstream port (Up*) and memory, and writes snooped dirty lines
 // in the gaps between ahbmulticore's transfers: as one INCR4/8/16 burst when the cores use bursts (BURST_EN),
 // else as SINGLE transfers.
+//
+// Cache-to-cache transfer (FORWARD, the topology's CACHE_TO_CACHE): a D-cache acquire whose snoop returned a
+// dirty line is granted at once; the requester's reads of that line (data reads of the slot's line, by the
+// slot's hart) are answered from the snooped line and never reach memory, and the line is written to memory
+// after the requester has read it (earlier if the holder's own instruction refill must go on, since both share
+// the hart's AHB master). The slot is free only when memory has the line again (DRAIN): until then no other
+// transaction can read or snoop it. A refill of the I-cache keeps the write-back before its reads.
 ///////////////////////////////////////////
 
 module ahbcoherence import cvw::*; #(
   parameter cvw_t P,
-  parameter int unsigned NCORES = 2
+  parameter int unsigned NCORES = 2,
+  parameter bit FORWARD = 0          // cache-to-cache transfer of a snooped dirty line to a D-cache acquire
 )(
   input  logic HCLK, HRESETn,
   // Each hart's D-cache
@@ -37,6 +45,7 @@ module ahbcoherence import cvw::*; #(
   input  logic [NCORES-1:0][P.PA_BITS-1:0] FetchAddr,
   output logic [NCORES-1:0] FetchHold,
   // ahbmulticore's downstream port
+  input  logic [(NCORES > 1 ? $clog2(NCORES) : 1)-1:0] UpHOWNER,   // hart of the address phase (NONSEQ)
   input  logic [P.PA_BITS-1:0] UpHADDR,
   input  logic [P.AHBW-1:0] UpHWDATA,
   input  logic [P.XLEN/8-1:0] UpHWSTRB,
@@ -67,7 +76,7 @@ module ahbcoherence import cvw::*; #(
   localparam FB_BITS     = $clog2(FETCH_BEATS + 1);
   localparam HART_BITS   = NCORES > 1 ? $clog2(NCORES) : 1;
 
-  typedef enum logic [2:0] {IDLE, SNOOP, WRITEBACK, GRANT, HELD} state_t;
+  typedef enum logic [2:0] {IDLE, SNOOP, WRITEBACK, GRANT, HELD, DRAIN} state_t;
   state_t State;
 
   logic [HART_BITS-1:0]    Cur, First;        // requester; round-robin start
@@ -86,6 +95,17 @@ module ahbcoherence import cvw::*; #(
   logic                    Found, PickFetch;
   logic [HART_BITS-1:0]    Pick;
   logic                    WReq, WDone;       // write the snooped line to memory
+  // Cache-to-cache transfer
+  localparam BEAT_OFF    = $clog2(P.AHBW/8);
+  localparam FB_COUNT    = $clog2(BEATS + 1);
+  logic                    FwdValid;          // Line holds the slot's line, for the requester's reads
+  logic                    FwdPending;        // Line has not been written to memory yet
+  logic                    FwdHit;            // ahbmulticore's address phase is answered from Line
+  logic                    FwdBurst;          // the burst under way is answered from Line
+  logic                    FwdData;           // the data phase is answered from Line
+  logic [BEAT_BITS-1:0]    FwdBeat;
+  logic [FB_COUNT-1:0]     FwdBeats;          // beats answered from Line
+  logic                    FwdWReq;
 
   function automatic logic [P.PA_BITS-1:0] lineOf(input logic [P.PA_BITS-1:0] a, input int bits);
     return (a >> bits) << bits;
@@ -124,7 +144,7 @@ module ahbcoherence import cvw::*; #(
     if (!HRESETn) begin
       State <= IDLE; Cur <= '0; First <= '0; CurFetch <= 1'b0; Nested <= 1'b0; HolderReleased <= 1'b0;
       CurWrite <= 1'b0; CurFlush <= 1'b0; CurAdr <= '0; SnoopWait <= '0; SnoopHitAny <= 1'b0; LineDirty <= 1'b0;
-      FetchAllowed <= '0; FetchPendingQ <= '0;
+      FetchAllowed <= '0; FetchPendingQ <= '0; FwdValid <= 1'b0; FwdPending <= 1'b0;
     end else begin
       FetchPendingQ <= FetchPending;
       // The holder may complete its access and release the slot while its own refill is being served
@@ -154,7 +174,11 @@ module ahbcoherence import cvw::*; #(
               if (SnpHit[h] && SnpDirty[h]) begin LineDirty <= 1'b1; Line <= SnpData[h]; end
             end
           if ((SnoopWait & ~SnpAck) == '0) begin           // every hart has answered
-            if (LineDirty || (SnoopWait & SnpAck & SnpHit & SnpDirty) != '0) State <= WRITEBACK;
+            if ((LineDirty || (SnoopWait & SnpAck & SnpHit & SnpDirty) != '0) && FORWARD && !CurFetch) begin
+              // grant now: the requester reads the line from Line, which goes to memory afterwards
+              FwdValid <= 1'b1; FwdPending <= 1'b1; LineDirty <= 1'b0;
+              State <= GRANT;
+            end else if (LineDirty || (SnoopWait & SnpAck & SnpHit & SnpDirty) != '0) State <= WRITEBACK;
             else if (CurFetch) begin                       // a refill's snoop ends by allowing its reads
               FetchAllowed[Cur] <= 1'b1; FetchLine[Cur] <= CurAdr; FetchLeft[Cur] <= FB_BITS'(FETCH_BEATS);
               State <= (Nested && !HolderReleased && !Rel[Cur]) ? HELD : IDLE;
@@ -170,10 +194,14 @@ module ahbcoherence import cvw::*; #(
             HolderReleased <= 1'b0;
           end else State <= GRANT;
         end
-        GRANT: State <= (|Gnt && !Rel[Cur]) ? HELD : IDLE;   // a withdrawn request is dropped
+        // a withdrawn request is dropped; a line still to be written to memory keeps the slot (DRAIN)
+        GRANT: State <= (|Gnt && !Rel[Cur]) ? HELD : FwdPending ? DRAIN : IDLE;
         HELD: begin
-          if (Rel[Cur]) begin State <= IDLE; CurFetch <= 1'b0; Nested <= 1'b0; HolderReleased <= 1'b0; end
-          else if (FetchWant[Cur]) begin       // the holder's own refill: snoop the others, then let it read
+          if (Rel[Cur]) begin
+            State <= FwdPending ? DRAIN : IDLE; CurFetch <= 1'b0; Nested <= 1'b0; HolderReleased <= 1'b0;
+          end else if (FetchWant[Cur] && !FwdPending && !FwdData && !FwdBurst) begin
+            // the holder's own refill: snoop the others, then let it read (its snoop may refill Line)
+            FwdValid <= 1'b0;
             CurFetch <= 1'b1; Nested <= 1'b1;
             CurAdr <= lineOf(FetchAddr[Cur], FETCH_OFFSET);
             SnoopWait <= ~(NCORES'(1) << Cur);
@@ -181,9 +209,39 @@ module ahbcoherence import cvw::*; #(
             State <= SNOOP;
           end
         end
+        DRAIN: if (!FwdPending) State <= IDLE;
         default: State <= IDLE;
       endcase
+      if (State == IDLE) FwdValid <= 1'b0;
+      if (WDone && State != WRITEBACK) FwdPending <= 1'b0;   // the forwarded line is in memory
     end
+  end
+
+  //////////////////////////////////////////////////////////////////
+  // Cache-to-cache transfer: the requester's reads of the slot's line, answered from Line
+  //////////////////////////////////////////////////////////////////
+  if (FORWARD) begin : forward
+    // A NONSEQ decides for its whole burst, so that memory never sees a SEQ beat without its NONSEQ
+    assign FwdHit = UpHTRANS == 2'b10 ? FwdValid && !UpHWRITE && UpHPROT[0] && UpHOWNER == Cur &&
+                                        lineOf(UpHADDR, OFFSET) == CurAdr :
+                    UpHTRANS == 2'b11 && FwdBurst;
+    always_ff @(posedge HCLK)
+      if (!HRESETn) begin FwdBurst <= 1'b0; FwdData <= 1'b0; FwdBeat <= '0; FwdBeats <= '0; end
+      else begin
+        if (State == SNOOP) FwdBeats <= '0;
+        else if (FwdData && UpHREADY) FwdBeats <= FwdBeats + 1'b1;
+        if (UpHREADY) begin                    // ahbmulticore's address phase is taken
+          FwdData <= FwdHit;
+          FwdBeat <= UpHADDR[OFFSET-1:BEAT_OFF];
+          if (UpHTRANS != 2'b11) FwdBurst <= UpHTRANS == 2'b10 && FwdHit;
+        end
+      end
+    // Write the line once the requester has it, or when the slot is no longer held, or when the holder's
+    // instruction refill (which its D-cache's reads may wait behind) needs the slot's snoop
+    assign FwdWReq = FwdPending && (int'(FwdBeats) >= BEATS || State == DRAIN || FetchWant[Cur]);
+  end else begin : noforward
+    assign FwdHit = 1'b0; assign FwdBurst = 1'b0; assign FwdData = 1'b0; assign FwdBeat = '0; assign FwdBeats = '0;
+    assign FwdWReq = 1'b0;
   end
 
   //////////////////////////////////////////////////////////////////
@@ -199,7 +257,7 @@ module ahbcoherence import cvw::*; #(
   logic [WB_BITS-1:0] WAdr, WDat;              // burst: address beats issued, data beats done
   logic WDataPhase;
 
-  assign WReq  = State == WRITEBACK;
+  assign WReq  = State == WRITEBACK || FwdWReq;
   // ahbmulticore has a data phase in flight
   always_ff @(posedge HCLK)
     if (!HRESETn) UpData <= 1'b0;
@@ -257,11 +315,12 @@ module ahbcoherence import cvw::*; #(
       // ahbmulticore drives HTRANS before it sees HREADY: in the cycle the writer takes the bus its transfer must
       // not reach memory, since UpHREADY tells it the transfer was not taken and it will issue it again
       if (WStart) HTRANS = 2'b00;
+      if (FwdHit) HTRANS = 2'b00;              // answered from Line
     end
     // ahbmulticore waits while the writer owns the bus or is about to take it
     UpHREADY = HREADY && !WOwn && !WStart;
-    UpHRDATA = HRDATA;
-    UpHRESP  = HRESP && !WOwn;
+    UpHRDATA = FwdData ? Line[FwdBeat*P.AHBW +: P.AHBW] : HRDATA;
+    UpHRESP  = HRESP && !WOwn && !FwdData;
   end
 
 `ifdef COHERENCE_ILA
@@ -375,6 +434,12 @@ module ahbcoherence import cvw::*; #(
       for (int h = 0; h < NCORES; h++)
         if (SnpAck[h] && SnpHit[h] && SnpDirty[h])
           assert ($countones(SnpAck & SnpHit & SnpDirty) == 1) else $fatal(1, "ahbcoherence: two dirty copies of a line");
+      // Until the forwarded line is in memory, memory must not be written there nor read there for data
+      if (FwdPending && !WOwn && UpHREADY && UpHTRANS[1] && lineOf(UpHADDR, OFFSET) == CurAdr) begin
+        assert (!UpHWRITE) else $fatal(1, "ahbcoherence: write to a forwarded line not yet in memory");
+        assert (FwdHit || !UpHPROT[0]) else $fatal(1, "ahbcoherence: data read from memory of a forwarded line not yet there");
+      end
+      if (WDone) assert (!(State == WRITEBACK && FwdPending)) else $fatal(1, "ahbcoherence: two write-backs pending");
     end
   // synopsys translate_on
 endmodule

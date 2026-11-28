@@ -45,7 +45,7 @@ module soc_tb import cvw::*; #(parameter int LATENCY = 0, `CVW_MULTICORE_PARAMS(
             end
             if (complete) begin
                 if (suite == "uart") assert (UARTWrites == 4) else $fatal(1, "Expected four UART writes, got %0d", UARTWrites);
-                $display("TRAFFIC: memory=%0d local=%0d seq=%0d", MemoryTransfers, LocalCompletions, SeqTransfers);
+                $display("TRAFFIC: memory=%0d local=%0d seq=%0d forwarded=%0d", MemoryTransfers, LocalCompletions, SeqTransfers, ForwardedBeats);
                 $display("PASS: %s, %0d harts, RAM latency %0d (%0d cycles)", suite, NCORES, LATENCY, cycle);
                 $finish;
             end

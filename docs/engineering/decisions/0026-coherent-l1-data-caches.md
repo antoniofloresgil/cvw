@@ -46,7 +46,8 @@ A transaction holds the controller's single slot from grant to release. Within i
 
 - the controller snoops every *other* hart's D-cache, in parallel: invalidate for a write acquire, downgrade to S
   otherwise;
-- dirty data returned by a snoop is written to memory by the controller before the grant;
+- dirty data returned by a snoop is written to memory by the controller before the grant (with cache-to-cache
+  transfer, after the requester has read it from the controller; see Consequences);
 - the requester then performs its own AHB transfers (victim write-back, line fetch) as today, holding the slot, and
   releases it when its operation completes.
 
@@ -145,9 +146,20 @@ cycle the stall ends, so replaying it after a snoop writes once, on the current 
   noticed. It does not compare clean copies with memory: while the controller writes a snooped dirty line back, a
   clean copy legitimately differs from RAM.
 - One slot limits throughput when many harts miss at once; a snoop filter or per-line serialization can come later.
-- Second phase, an improvement that changes only the controller: cache-to-cache transfer. The controller already
-  holds the line a snoop returned; it can answer the requester's refill from that buffer instead of writing the line
-  to memory and reading it back from DDR3.
+- Cache-to-cache transfer (2026-11-28; topology parameter `CACHE_TO_CACHE`, off by default, `run.py
+  --cache-to-cache`), only in `ahbcoherence.sv`: a D-cache acquire whose snoop returns a dirty line is granted at
+  once. The controller answers the requester's reads of that line (data reads by the slot's hart; a NONSEQ decides
+  for its whole burst, so memory never sees a SEQ beat without its NONSEQ) from the line the snoop returned, and
+  writes the line to memory when the requester has read every beat, when the slot is released, or when the
+  holder's own instruction refill waits (the D-cache's reads may wait behind it on the hart's one AHB master). The
+  slot stays busy (`DRAIN`) until memory has the line: no other transaction can read it there or snoop it before.
+  Within the slot only the requester touches the line, and its victim is another line; assertions check that
+  memory is neither written nor read for data there while the write is pending. An I-cache refill keeps the
+  write-back before its reads. The cache side is unchanged: the requester gets the line clean (S, or E for a
+  write) as before. Token ring, 2 harts: every forwarded beat is a memory read less (50,608 to 40,408 transfers);
+  7.5 % fewer cycles at RAM latency 0 and 16.5 % at latency 3 with bursts, 8.8 % and 13.4 % without.
+  Validated by a stress sweep with forwarding (20 modes: bursts or not, irq, vm, fixed and random latency up to 60,
+  free SEQ beats; seeds 1-6; 2, 3 and 4 harts): 450 runs pass with no coherence assertion or SWMR violation.
 - Implementation in phases, each verified before the next:
   1. Cache side with a behavioral controller in a testbench (random acquires and snoops, a golden memory, the
      single-writer invariant checked every cycle).

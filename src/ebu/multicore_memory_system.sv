@@ -129,12 +129,12 @@ module multicore_memory_system import cvw::*; #(parameter cvw_t P, `CVW_MULTICOR
       .HRDATA, .HREADY, .HRESP);
   end else if (COHERENT_L1) begin : coherence
     // The cores' D-caches are the coherent L1; the controller snoops them and orders refills (ADR 0026)
-    ahbcoherence #(.P(P), .NCORES(NCORES)) controller(.HCLK, .HRESETn,
+    ahbcoherence #(.P(P), .NCORES(NCORES), .FORWARD(CACHE_TO_CACHE)) controller(.HCLK, .HRESETn,
       .AcqReq(CohAcqReq), .AcqWrite(CohAcqWrite), .AcqFlush(CohAcqFlush), .AcqAdr(CohAcqAdr),
       .Gnt(CohGnt), .GntExcl(CohGntExcl), .Rel(CohRel), .SnpReq(CohSnpReq), .SnpInv(CohSnpInv), .SnpAdr(CohSnpAdr),
       .SnpAck(CohSnpAck), .SnpHit(CohSnpHit), .SnpDirty(CohSnpDirty), .SnpData(CohSnpData),
       .FetchPending, .FetchAddr(CacheReadAddr), .FetchHold,
-      .UpHADDR(BusHADDR), .UpHWDATA(BusHWDATA), .UpHWSTRB(BusHWSTRB), .UpHWRITE(BusHWRITE), .UpHMASTLOCK(BusHMASTLOCK),
+      .UpHOWNER(BusHOWNER), .UpHADDR(BusHADDR), .UpHWDATA(BusHWDATA), .UpHWSTRB(BusHWSTRB), .UpHWRITE(BusHWRITE), .UpHMASTLOCK(BusHMASTLOCK),
       .UpHSIZE(BusHSIZE), .UpHBURST(BusHBURST), .UpHPROT(BusHPROT), .UpHTRANS(BusHTRANS),
       .UpHRDATA(BusHRDATA), .UpHREADY(BusHREADY), .UpHRESP(BusHRESP),
       .HADDR, .HWDATA, .HWSTRB, .HWRITE, .HMASTLOCK, .HSIZE, .HBURST, .HPROT, .HTRANS, .HRDATA, .HREADY, .HRESP);
