@@ -45,7 +45,7 @@ jobs:
   multicore:
     name: Multicore (${{ matrix.case }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45 # l1-burst takes 20-30 min on GitHub runners
     strategy:
       fail-fast: false
       matrix:
