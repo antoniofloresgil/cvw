@@ -2,7 +2,9 @@
 # Phase 1 of the fpga-fmax plan: build one Nexys Video variant, keep its post-route checkpoint and write the
 # baseline reports (baseline-reports.tcl) into <output directory>.
 #
-#   baseline-build.sh <variant> <output directory>
+#   baseline-build.sh <variant> <output directory> [SYSTEMCLOCK in Hz]
+#
+# A third argument sets Wally's clock (default: the Makefile's 20 MHz); the MMCM and the ZSBL follow it.
 #
 # Variants (every one without ILA, so the three are comparable):
 #   single   fpganexysvideo, one hart
@@ -14,6 +16,7 @@
 set -u
 variant=$1
 out=$2
+clock=${3:-}
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 case $variant in
@@ -24,6 +27,9 @@ case $variant in
                   "SOCGENERICS=NCORES=2 COHERENT_L1=1'b1 CACHE_TO_CACHE=1'b1") ;;
     *) echo "unknown variant $variant" >&2; exit 2 ;;
 esac
+[ -n "$clock" ] && args+=("SYSTEMCLOCK=$clock")
+# make generates the MMCM IP once (IP/mmcm-nexysvideo.log is its stamp) and does not notice a new SYSTEMCLOCK
+rm -rf IP/mmcm.cache IP/mmcm.gen IP/mmcm.hw IP/mmcm.ip_user_files IP/mmcm.runs IP/mmcm.srcs IP/mmcm.xpr IP/mmcm.log IP/mmcm-nexysvideo.log
 mkdir -p "$out"
 stamp=$(mktemp)
 make nexysvideo "${args[@]}" > "$out/build.log" 2>&1
@@ -39,7 +45,7 @@ cp WallyFPGA.runs/impl_1/fpgaTop.bit "$out/" 2>/dev/null
     echo "make args: ${args[*]}"
     echo "commit: $(git rev-parse HEAD) ($(git rev-parse --abbrev-ref HEAD))"
     echo "built: $(date -Is)"
-    echo "SYSTEMCLOCK: $(grep -m1 'nexysvideo: export SYSTEMCLOCK := 20000000' Makefile | sed 's/.*:= //')"
+    echo "SYSTEMCLOCK: ${clock:-20000000}"
     grep -m1 "strategy" "$here/wally.tcl" >/dev/null && echo "strategy: Performance_Explore (wally.tcl; ExplorePostRoutePhysOpt when DEBUG_SUPPORTED)"
 } > "$out/build-params.txt"
 vivado -mode batch -nojournal -log "$out/reports.log" -source baseline-reports.tcl -tclargs "$out/fpgaTop_routed.dcp" "$out/reports"
