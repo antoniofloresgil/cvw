@@ -2,8 +2,8 @@
 
 Date: 2026-11-28. Branch `fpga-fmax`, from `main` at `5e0817e58`.
 
-Status: **plan only, nothing run.** This branch holds an experimental plan for a later optimization pass. No Vivado
-run, benchmark or RTL change has been made for it yet. It comes from a technical note that the user supplied
+Status: **phases 1 and 2 done** (2026-11-29, see [the baseline](2026-11-29-fpga-fmax-baseline.md)); phases 3 to 6 are not
+started. No RTL change has been made. It comes from a technical note that the user supplied
 (November 2026). The note took its inspiration from the Lumiere GPU's claimed 400 MHz timing closure on a Kintex
 UltraScale+.
 
