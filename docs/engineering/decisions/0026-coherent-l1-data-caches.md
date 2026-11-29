@@ -146,8 +146,8 @@ cycle the stall ends, so replaying it after a snoop writes once, on the current 
   noticed. It does not compare clean copies with memory: while the controller writes a snooped dirty line back, a
   clean copy legitimately differs from RAM.
 - One slot limits throughput when many harts miss at once; a snoop filter or per-line serialization can come later.
-- Cache-to-cache transfer (2026-11-28; topology parameter `CACHE_TO_CACHE`, off by default, `run.py
-  --cache-to-cache`), only in `ahbcoherence.sv`: a D-cache acquire whose snoop returns a dirty line is granted at
+- Cache-to-cache transfer (2026-11-28; topology parameter `CACHE_TO_CACHE`, `run.py --cache-to-cache`; on in the
+  `linux-l1` profile and the `fpganexysvideosmpl1` build since 2026-11-29, off by default elsewhere), only in `ahbcoherence.sv`: a D-cache acquire whose snoop returns a dirty line is granted at
   once. The controller answers the requester's reads of that line (data reads by the slot's hart; a NONSEQ decides
   for its whole burst, so memory never sees a SEQ beat without its NONSEQ) from the line the snoop returned, and
   writes the line to memory when the requester has read every beat, when the slot is released, or when the
@@ -160,6 +160,12 @@ cycle the stall ends, so replaying it after a snoop writes once, on the current 
   7.5 % fewer cycles at RAM latency 0 and 16.5 % at latency 3 with bursts, 8.8 % and 13.4 % without.
   Validated by a stress sweep with forwarding (20 modes: bursts or not, irq, vm, fixed and random latency up to 60,
   free SEQ beats; seeds 1-6; 2, 3 and 4 harts): 450 runs pass with no coherence assertion or SWMR violation.
+  Against the same runs without it, every one of the 450 is faster: 2-4 % fewer cycles at latency 0, 10-15 % at
+  latency 3 or random latency, up to 30-45 % at latency 30 with interrupts. Linux on the RTL (2 harts, `linux-l1`)
+  boots with it at every latency tried; the boot's cycle count there is dominated by timer interrupts and moves
+  with small timing changes (latency 0: 68.7 M without, 69.8 M with; random latency 0-60 with free SEQ beats:
+  116.2 M and 115.5 M; without free SEQ beats: 1,377 M and 1,611 M, where the IPI phase is 7 % faster with
+  it), while the IPI latency is lower with it in all three.
 - Implementation in phases, each verified before the next:
   1. Cache side with a behavioral controller in a testbench (random acquires and snoops, a golden memory, the
      single-writer invariant checked every cycle).

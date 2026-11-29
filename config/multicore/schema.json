@@ -155,7 +155,8 @@
     },
     "linux-l1": {
       "NCORES": 2,
-      "COHERENT_L1": 1
+      "COHERENT_L1": 1,
+      "CACHE_TO_CACHE": 1
     }
   },
   "linux_platform": {

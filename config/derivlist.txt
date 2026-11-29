@@ -99,7 +99,7 @@ ZICBOP_SUPPORTED    0
 # Nexys Video (Vivado) with two harts whose D-caches are the coherent L1 (COHERENT_L1, ADR 0026): the core's
 # caches on, cache lines as INCR8 bursts (ahbmulticore CORE_BURSTS: a line miss costs one DDR3 access, not
 # eight), software PTE A/D updates, no CMOs, no Svpbmt.
-# make nexysvideo VIVADOCONFIG=fpganexysvideosmpl1 NHARTS=2 NO_ILA=1 SOCGENERICS="NCORES=2 COHERENT_L1=1'b1"
+# make nexysvideo VIVADOCONFIG=fpganexysvideosmpl1 NHARTS=2 NO_ILA=1 SOCGENERICS="NCORES=2 COHERENT_L1=1'b1 CACHE_TO_CACHE=1'b1"
 deriv fpganexysvideosmpl1 fpganexysvideo
 SVADU_SUPPORTED     0
 SVPBMT_SUPPORTED    0
