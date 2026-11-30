@@ -78,3 +78,34 @@ Observations for the next phases:
 1. Identify the net with fanout 459 and the cells of `hzu` that mix the TLB/PMP outcome into the stalls (phase 2 detail).
 2. Phase 3: compare Vivado strategies and `phys_opt_design` on `smpl1` and `single` at the same 20 MHz, then raise the
    clock in steps (phase 6) to see which one first fails.
+
+## Phase 3: tool options on `smpl1` (2026-11-30)
+
+To see what the tool can still give, `smpl1` was built at 25 MHz (40 ns, a clock that does not close) and the same
+synthesis was implemented with other strategies (`strategy-sweep.tcl`). The slack is Wally's clock, after route:
+
+| Implementation strategy | WNS | TNS | Result |
+|---|---|---|---|
+| `Performance_Explore` (the current one) | **-2.933 ns** | -6941 | reference, about 42.9 ns (23.3 MHz) |
+| `Performance_NetDelay_high` | -2.940 ns | -7168 | same |
+| `Performance_Retiming` | -3.795 ns | -11071 | worse |
+| `Performance_ExplorePostRoutePhysOpt` | -3.020 ns (before the crash) | -6869 | Vivado crashed in the post-route `phys_opt_design`, twice |
+| `Performance_ExtraTimingOpt` | | | Vivado crashed in `route_design` |
+
+Findings:
+- **No strategy beats the current one.** Under pressure, `Performance_Explore` reaches about 42.9 ns, against 49.6 ns
+  when the clock is relaxed to 50 ns (WNS +0.381 ns): the tool already gives about 14 % more than the 20 MHz build shows,
+  and the others bring no more. The 20 MHz build is not the limit, but the limit is near 23 MHz.
+- **Fanout is not the problem.** On the worst `smpl1` path the nets of fanout 100 or more (`FDivBusyE`, 303;
+  `fdivsqrtfsm/state_reg[1]_1`, 458; `StallM`, 108) cost 4.6 ns of 41.2 ns of routing, and in `single` the one such net
+  (`FlushW` of the TLB, 268) costs 1.0 ns. Replicating them can give 1 to 3 ns, not more.
+- **The cause is in the logic.** About 50 LUT levels in one chain, whose routing is 0.8 ns per level on average.
+  `FDivBusyE = (state == BUSY) | IFDivStartE`, and `IFDivStartE` includes `~StallM` (`fdivsqrtfsm.sv`): the stall of the
+  memory stage, which depends on the data TLB, PMP and cache hit, reaches the divider and from there the stalls and
+  flushes of every stage and the next PC. Breaking this dependence is a phase 4 change, not a tool option.
+- Reproducibility: the same `smpl1` build at 20 MHz gave exactly the same slack twice (+0.381 ns).
+- `make` generates the MMCM IP once and does not notice a new `SYSTEMCLOCK` (the first 25 MHz build was in fact a second
+  20 MHz one); `baseline-build.sh` now removes it before building.
+
+Not tried: the other strategies of the sweep list, synthesis-side options (retiming in synthesis, `-fanout_limit`) and
+Pblocks. With these results they are unlikely to bring more than a few percent, so the next step is phase 4.
