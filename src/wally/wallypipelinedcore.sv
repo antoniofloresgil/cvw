@@ -105,7 +105,7 @@ module wallypipelinedcore import cvw::*; #(parameter cvw_t P, parameter int unsi
   logic [P.XLEN-1:0]             FIntResM;
   logic [P.XLEN-1:0]             FCvtIntResW;
   logic                          FCvtIntW;
-  logic                          FDivBusyE;
+  logic                          FDivBusyE, FDivStallE;
   logic                          FRegWriteM;
   logic                          FpLoadStoreM;
   logic [4:0]                    SetFflagsM;
@@ -292,7 +292,7 @@ module wallypipelinedcore import cvw::*; #(parameter cvw_t P, parameter int unsi
     .StructuralStallD,
     .LSUStallM, .IFUStallF,
     .FPUStallD, .ExternalStall,
-    .DivBusyE, .FDivBusyE,
+    .DivBusyE, .FDivStallE,
     .WaitM,
     // Stall & flush outputs
     .StallF, .StallD, .StallE, .StallM, .StallW,
@@ -366,14 +366,15 @@ module wallypipelinedcore import cvw::*; #(parameter cvw_t P, parameter int unsi
       .FIntResM,                           // data to be written to integer register
       .FCvtIntResW,                        // fp -> int conversion result to be stored in int register
       .FCvtIntW,                           // fpu result selection
-      .FDivBusyE,                          // Is the divide/sqrt unit busy (stall execute stage)
+      .FDivBusyE,                          // Is the divide/sqrt unit busy
+      .FDivStallE,                         // Does it stall the execute stage (to HZU)
       .IllegalFPUInstrD,                   // Is the instruction an illegal fpu instruction
       .SetFflagsM,                         // FPU flags (to privileged unit)
       .FIntDivResultW);
   end else begin                           // no F_SUPPORTED or D_SUPPORTED; tie outputs low
     assign {FPUStallD, FWriteIntE, FCvtIntE, FIntResM, FCvtIntW, FRegWriteM,
             IllegalFPUInstrD, SetFflagsM, FpLoadStoreM,
-            FWriteDataM, FCvtIntResW, FIntDivResultW, FDivBusyE} = '0;
+            FWriteDataM, FCvtIntResW, FIntDivResultW, FDivBusyE, FDivStallE} = '0;
   end
 
 endmodule

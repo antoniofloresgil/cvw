@@ -109,3 +109,27 @@ Findings:
 
 Not tried: the other strategies of the sweep list, synthesis-side options (retiming in synthesis, `-fanout_limit`) and
 Pblocks. With these results they are unlikely to bring more than a few percent, so the next step is phase 4.
+
+## Phase 4, option A: `FDivStallE` for the hazard unit (2026-11-30, branch `fmax-divbusy`, inconclusive)
+
+Idea: `FDivBusyE = (state == BUSY) | IFDivStartE` and `IFDivStartE` includes `~StallM`, so the late `StallM` reaches the
+stalls and flushes through the divider, 2.8 ns after `StallM` on the worst `smpl1` path. The change gives the hazard unit
+its own `FDivStallE = (state == BUSY) | DivWantE`, which does not wait for `StallM`. `FDivBusyE` stays as it was, because
+it also enables registers that must change only when the divide really starts (the iteration registers of
+`fdivsqrtiter` and `fctrl`'s `FDivStartE`: giving the hazard unit a `FDivBusyE` that is 1 while a divide waits for
+`StallM` would clear `FDivStartE` and the divide would never start).
+
+Where the two versions differ: `StallM = 1`, a divide waiting to start in Execute, a misprediction of that divide
+(`BPWrongE`) and no trap. The old logic flushes Execute and with it the divide, the new one keeps it.
+
+Checks done: `lint-wally` passes in every standard configuration; `divflushstall` (the existing test of a divide
+mispredicted as a jump held by an external stall) and 289 of 290 other tests pass (the 72 coverage tests of rv64gc, ACT
+`M`, `D`, `F` and `Zmmul`). The one failure, `uartLSRerr`, fails identically on `main` without the change. Not checked:
+whether `divflushstall` reaches the corner above; a directed test would be needed.
+
+Timing: **no result.** The `smpl1` build at 25 MHz took more than 3 h of routing without finishing (the unchanged design
+closed it in 1 h, at WNS -2.933 ns), and at 20 MHz the build was past 2.5 h with an intermediate WNS of -0.5 ns (the
+unchanged design: 27 min, +0.381 ns). Both were stopped. With one run per version this cannot be attributed to the
+change: a small change of netlist moves the whole placement, and Vivado's variation between runs can be larger than the
+1.5 to 2 ns expected here. A fair comparison needs several runs per version (placement seeds, or `Performance_Explore`
+against other strategies on the same netlist) or a comparison of the paths themselves.

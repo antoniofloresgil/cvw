@@ -23,7 +23,8 @@ module fpu import cvw::*; #(parameter cvw_t P) (
   input  logic                 StallE, StallM, StallW,             // stall signals (from HZU)
   input  logic                 FlushE, FlushM, FlushW,             // flush signals (from HZU)
   output logic                 FPUStallD,                          // Stall the decode stage (To HZU)
-  output logic                 FDivBusyE,                          // Is the divide/sqrt unit busy (stall execute stage) (to HZU)
+  output logic                 FDivBusyE,                          // Is the divide/sqrt unit busy (to the CSRs' counters)
+  output logic                 FDivStallE,                         // Does the divide/sqrt unit stall the execute stage (to HZU)
   // CSRs
   input  logic [1:0]           STATUS_FS,                          // Is floating-point enabled? (From privileged unit)
   input  logic [2:0]           FRM_REGW,                           // Rounding mode (from CSR)
@@ -241,7 +242,7 @@ module fpu import cvw::*; #(parameter cvw_t P) (
   fdivsqrt #(P) fdivsqrt(.clk, .reset, .FmtE, .XmE, .YmE, .XeE, .YeE, .SqrtE(OpCtrlE[0]), .SqrtM(OpCtrlM[0]),
     .XInfE, .YInfE, .XZeroE, .YZeroE, .XNaNE, .YNaNE, .BiasE, .NfE, .FDivStartE, .IDivStartE, .XsE,
     .ForwardedSrcAE, .ForwardedSrcBE, .Funct3E, .Funct3M, .IntDivE, .W64E,
-    .StallM, .FlushE, .DivStickyM, .FDivBusyE, .IFDivStartE, .FDivDoneE, .UeM,
+    .StallM, .FlushE, .DivStickyM, .FDivBusyE, .FDivStallE, .IFDivStartE, .FDivDoneE, .UeM,
     .UmM, .FIntDivResultM);
 
   // compare: fmin/fmax, flt/fle/feq

@@ -29,7 +29,7 @@ module fdivsqrtfsm import cvw::*; #(parameter cvw_t P) (
   input  logic                ISpecialCaseE,
   input  logic [P.DURLEN-1:0] CyclesE,
   output logic                IFDivStartE,
-  output logic                FDivBusyE, FDivDoneE,
+  output logic                FDivBusyE, FDivStallE, FDivDoneE,
   output logic                SpecialCaseM
 );
 
@@ -40,9 +40,16 @@ module fdivsqrtfsm import cvw::*; #(parameter cvw_t P) (
   logic [P.DURLEN-1:0] step;
 
   // FDivStartE and IDivStartE come from fctrl, reflecting the start of floating-point and possibly integer division
-  assign IFDivStartE = (FDivStartE | (IDivStartE & P.IDIV_ON_FPU)) & (state == IDLE) & ~StallM;
+  logic DivWantE;
+  assign DivWantE = (FDivStartE | (IDivStartE & P.IDIV_ON_FPU)) & (state == IDLE);
+  assign IFDivStartE = DivWantE & ~StallM;
   assign FDivDoneE = (state == DONE);
   assign FDivBusyE = (state == BUSY) | IFDivStartE;
+  // FDivStallE is what the hazard unit stalls Execute for.  It does not wait for StallM, which arrives late (it comes
+  // from the LSU's TLB, PMP and cache): while StallM is asserted Execute is stalled anyway (StallE = StallECause | StallM),
+  // so a divide waiting to start counts as stalling.  FDivBusyE cannot be used for this: it also enables registers
+  // (the divider's iteration registers and fctrl's FDivStartE), which must change only when the divide really starts.
+  assign FDivStallE = (state == BUSY) | DivWantE;
 
   // terminate immediately on special cases: X is 0, Inf, or NaN; sqrt of negative X; or divide with Y 0, Inf, or NaN
   assign FSpecialCaseE = XZeroE | XInfE | XNaNE | (XsE & SqrtE) | (YZeroE | YInfE | YNaNE) & ~SqrtE;

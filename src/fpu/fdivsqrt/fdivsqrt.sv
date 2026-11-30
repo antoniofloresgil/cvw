@@ -36,7 +36,7 @@ module fdivsqrt import cvw::*; #(parameter cvw_t P) (
   input  logic [2:0]           Funct3E, Funct3M,
   input  logic                 IntDivE, W64E,
   output logic                 DivStickyM,
-  output logic                 FDivBusyE, IFDivStartE, FDivDoneE,
+  output logic                 FDivBusyE, FDivStallE, IFDivStartE, FDivDoneE,
   output logic [P.NE+1:0]      UeM,                         // Exponent result
   output logic [P.DIVb:0]      UmM,                         // Significand result
   output logic [P.XLEN-1:0]    FIntDivResultM               // Integer division result (IntDivResult in figure)
@@ -71,7 +71,7 @@ module fdivsqrt import cvw::*; #(parameter cvw_t P) (
   fdivsqrtfsm #(P) fdivsqrtfsm(                                  // FSM
     .clk, .reset, .XInfE, .YInfE, .XZeroE, .YZeroE, .XNaNE, .YNaNE,
     .FDivStartE, .XsE, .SqrtE, .WZeroE, .FlushE, .StallM,
-    .FDivBusyE, .IFDivStartE, .FDivDoneE, .SpecialCaseM, .CyclesE,
+    .FDivBusyE, .FDivStallE, .IFDivStartE, .FDivDoneE, .SpecialCaseM, .CyclesE,
     // Int-specific
     .IDivStartE, .ISpecialCaseE, .IntDivE);
 
