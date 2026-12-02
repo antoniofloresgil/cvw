@@ -40,3 +40,19 @@ Local artifacts are in `/datos/cvw-artifacts/ckpt-cppcheck47-board-20261201/`.
 logs and the backed-up GPTs record the steps and results. `SHA256SUMS`
 identifies the captured boot evidence and GPTs. This result covers the
 retained single-hart 20 MHz bitstream and checkpoint 47.
+
+## Check after the PC shutdown (2026-12-02)
+
+The PC shut down on the afternoon of 2026-12-01 (cause undetermined) and
+the board came back showing the Digilent demo. On 2026-12-02 the same
+bitstream (SHA-256 `b0dc3f74…`) was loaded again with
+`openFPGALoader -b nexysVideo -m` (`isc_done 1`, `done 1`). The ZSBL
+initialized the microSD, read the GPT, loaded the device tree, OpenSBI and
+the kernel, and jumped at 466.6 s, as on 2026-12-01 (466.64 s). The UART
+then printed `@@SPEC-CMD 1 rc=0`, and Linux reached the login prompt with
+BusyBox running. The card and the checkpoint GPT are intact. The MD5 of
+`hello_bogey.txt` was not rechecked (the login timed out after 60 s).
+
+The board holds the bitstream only until it is powered off or
+reconfigured. Evidence: `boot-uart-20261202.log` (SHA-256 `85cd8e86…`) and
+`program-20261202.log` in `/datos/cvw-artifacts/recovery-20261202/`.
