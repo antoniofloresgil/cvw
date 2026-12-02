@@ -29,14 +29,14 @@ The bitstream is loaded on the board and Zephyr's isolation demo runs on it to `
 there on the same day, and `trace` (`FPGA_DUMP=1`, decoded with `chip/trace_decode.py`: 5,952 instructions, the checks of `chipsim` pass). `periph` (`FPGA_TIMING=1`, edges made by hand on SW4) ran to `PERIPH OK`, without a flash to read. FreeRTOS ran to `FREERTOS OK` (the static PMP causes match the simulation). Every firmware image of the chip has now run
 on the board; JTAG, which the FPGA build lacks, is not tested.
 
-## Pending: features not yet tried on the Nexys Video (2026-11-23)
+## Nexys Video verification (2026-11-23 onward)
 
-Verified only in simulation (RTL tests, Linux on RTL). The board configurations (`fpganexysvideo*`) leave every optional
-feature below at 0, so each one needs the feature enabled in a board configuration, a Vivado build that still meets
-20 MHz (or the open flow's 12.5 MHz), device tree or firmware support, and then the run on the board.
+Pending optional RTL features need a board configuration with the feature enabled, a build that meets 20 MHz
+with Vivado or 12.5 MHz with the open flow, device tree or firmware support, and a board run.
 
-1. **Starting the board from a SimPoint checkpoint** (branch `checkpoints`, `linux/checkpoint/sdimage.py`): rehearsed in
-   Verilator, not yet run on the board.
+1. **Starting the board from a SimPoint checkpoint** (`linux/checkpoint/sdimage.py`): checkpoint 47 of
+   `727.cppcheck_r` completed on the board on 2026-11-23 and again on 2026-12-01. The repeat used UART to stage
+   the image on the installed microSD and verified the result file. See the [remote boot record](experiments/2026-12-01-cppcheck-checkpoint-board.md).
 2. **Receive trigger of one character on the console UART** (fork PR #99, `inittab`): measured by hand on the board;
    the Buildroot image that sets it at boot is not built yet.
 3. **Sscofpmf** ([ADR 0014](decisions/0014-sscofpmf-counter-overflow.md)): overflow interrupt, `perf record` sampling and
