@@ -11,7 +11,7 @@ Steps (status):
    hart's state, the device registers and the RAM; `mkrestore.py` makes the restore program.
 3. **Restore** (done): Wally starts from the RAM image and the restore program, which loads the state (registers,
    CSRs, CLINT, PLIC, UART) and returns to the interrupted code; warm-up, then the interval, counted by the HPM counters.
-   The same checkpoint also starts the FPGA board from its SD card (`sdimage.py`, below; not yet tried on the board).
+   The same checkpoint also starts the FPGA board from its SD card (`sdimage.py`, below; tested on the board).
 4. **Weight** (done, `measure.py`; validated on cppcheck against the whole region simulated on Wally): CPI and the
    other rates of the intervals weighted by SimPoint.  To do: the larger benchmarks, and a comparison with the FPGA.
 
@@ -102,6 +102,53 @@ cycles), so the windows drift apart along the region; the weighted sum averages 
 1 M intervals the warm-up hardly matters; with 10 M intervals neither (777.zstd_r: weighted CPI 1.347 without warm-up,
 1.348 with 1 M).
 
+### Cluster campaign comparison (2026-12-01)
+
+The 16 benchmarks below use mode A with `MTIME_INSNS=100` and 10 M-instruction intervals. The checkpoint
+measurements and whole-region references were fetched from ECHO and summarized with Verilator 5.036 results.
+All selected checkpoints completed. The reference runs stop at the last whole interval before QEMU's region end,
+so the final partial interval is excluded. For gcc that excludes 9.7 M of 69.7 M instructions, and its last selected
+point has no complete matching interval in the reference. The result therefore compares against 86% of the region.
+
+The `est/region` columns give the SimPoint-weighted estimate and the reference run's aggregate rate. `CPI in place`
+weights the corresponding intervals in the reference, when all selected intervals occur there. `CPI error` compares
+estimated CPI with that reference aggregate. Only five reference runs have a final counter at the requested limit;
+the other 11 lack a completed reference in the fetched results and their errors cannot be calculated. The five
+absolute CPI errors average 1.3%; this number does not establish accuracy for the other benchmarks or for FPGA timing.
+
+```bash
+python3 linux/checkpoint/summary.py /datos/cvw-artifacts/checkpoint-campaign-20261201 \
+  706.stockfish_r 708.sqlite_r 709.cactus_r 710.omnetpp_r 714.cpython_r 721.gcc_r \
+  723.llvm_r 729.abc_r 731.astcenc_r 735.gem5_r 737.gmsh_r 748.flightdm_r \
+  750.sealcrypto_r 753.ns3_r 766.femflow_r 767.nest_r --suffix=-A --markdown
+```
+
+| benchmark | points | weight | CPI est/region | ctl MPKI est/region | dir MPKI est/region | D MPKI est/region | I MPKI est/region | CPI in place | region run | CPI error |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 706.stockfish_r | 24/24 | 1.00 | 1.324 / - | 16.629 / - | 9.387 / - | 7.863 / - | 6.541 / - | - | - | - |
+| 708.sqlite_r | 12/12 | 1.00 | 1.556 / 1.558 | 65.088 / 63.587 | 20.592 / 21.093 | 7.665 / 7.546 | 14.090 / 14.422 | 1.557 | 100% | -0.1 % |
+| 709.cactus_r | 13/13 | 1.00 | 2.081 / - | 1.090 / - | 0.226 / - | 41.003 / - | 44.595 / - | - | - | - |
+| 710.omnetpp_r | 8/8 | 1.00 | 1.863 / 1.840 | 70.325 / 67.134 | 28.682 / 27.021 | 21.561 / 21.811 | 20.790 / 19.216 | 1.867 | 98% | +1.3 % |
+| 714.cpython_r | 10/10 | 1.00 | 1.836 / 1.808 | 67.633 / 62.686 | 27.668 / 25.309 | 14.767 / 15.532 | 23.749 / 21.818 | 1.836 | 100% | +1.6 % |
+| 721.gcc_r | 7/7 | 1.00 | 1.454 / 1.418 | 41.604 / 39.147 | 11.914 / 10.713 | 7.276 / 6.542 | 9.741 / 8.746 | - | 86% | +2.5 % |
+| 723.llvm_r | 6/6 | 1.00 | 2.069 / 2.045 | 82.009 / 80.245 | 36.882 / 35.522 | 19.782 / 19.506 | 33.994 / 32.638 | 2.069 | 100% | +1.2 % |
+| 729.abc_r | 18/18 | 1.00 | 1.574 / - | 25.361 / - | 17.156 / - | 22.582 / - | 0.560 / - | - | - | - |
+| 731.astcenc_r | 15/15 | 1.00 | 1.211 / - | 16.849 / - | 11.173 / - | 3.745 / - | 0.749 / - | - | - | - |
+| 735.gem5_r | 12/12 | 1.00 | 2.072 / - | 61.971 / - | 28.335 / - | 32.592 / - | 16.264 / - | - | - | - |
+| 737.gmsh_r | 13/13 | 1.00 | 1.658 / - | 37.183 / - | 17.073 / - | 24.989 / - | 2.022 / - | - | - | - |
+| 748.flightdm_r | 18/18 | 1.00 | 1.965 / - | 56.203 / - | 20.204 / - | 32.781 / - | 15.807 / - | - | - | - |
+| 750.sealcrypto_r | 21/21 | 1.00 | 1.196 / - | 5.307 / - | 5.027 / - | 6.569 / - | 0.115 / - | - | - | - |
+| 753.ns3_r | 22/22 | 1.00 | 2.191 / - | 82.980 / - | 31.553 / - | 22.179 / - | 36.391 / - | - | - | - |
+| 766.femflow_r | 11/11 | 1.00 | 1.411 / - | 7.976 / - | 1.452 / - | 16.638 / - | 0.878 / - | - | - | - |
+| 767.nest_r | 11/11 | 1.00 | 1.148 / - | 12.113 / - | 2.875 / - | 2.165 / - | 0.168 / - | - | - | - |
+
+mean |CPI error| over 5 benchmark(s) with every point and the whole region: 1.3 %
+
+The fetched counter logs and checkpoint metadata are retained under
+`/datos/cvw-artifacts/checkpoint-campaign-20261201/`. The source identifier in the completed reference logs is
+`0569e6799a6d` (the cluster build's source hash); the host checkout used to summarize is `14d8e2070`. No new
+simulation was run for this comparison.
+
 ## On the FPGA board
 
 ```
@@ -128,7 +175,9 @@ Tried on 2026-11-23 with point 47 of 727.cppcheck_r (mode A checkpoints) on the 
 benchmark ended with `@@SPEC-CMD 1 rc=0`, its `hello_bogey.txt` has the md5 of SPEC's reference output, and Linux went
 on to its shell with no receive overrun on the console.  If the board shows Digilent's demo instead of the ZSBL, the
 FPGA has lost its configuration: load the bitstream again (`openFPGALoader -b nexysVideo <fpgaTop.bit>`), which also
-starts the ZSBL.
+starts the ZSBL. Point 47 was repeated on 2026-12-01 after transferring the checkpoint through UART to the
+installed microSD; it again returned `rc=0` and the output matched the archived board result. The exact bitstream,
+card layout and capture are recorded in [the board experiment](../../docs/engineering/experiments/2026-12-01-cppcheck-checkpoint-board.md).
 
 ## Time
 
