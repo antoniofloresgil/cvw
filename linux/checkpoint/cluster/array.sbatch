@@ -13,7 +13,9 @@
 # instructions as in QEMU (measure.py --time-insns): +MTIME_INSNS=<n> +MTIME_BASE=<the checkpoint's mtime>.
 set -uo pipefail
 : "${LIST:?LIST}" "${SIF:?SIF}" "${BIN:?BIN}" "${RES:?RES}"
-: "${PC:?PC (user@address of the PC, from cluster.sh)}"; KEY=${KEY:-$HOME/.ssh/pc-cpt-ro}
+# CKROOT=<dir on the cluster>: the checkpoints are there (prep.sbatch, RAM in ram.bin.zst) instead of on the PC
+[ -n "${CKROOT:-}" ] || : "${PC:?PC (user@address of the PC, from cluster.sh)}"; KEY=${KEY:-$HOME/.ssh/pc-cpt-ro}
+RAMBYTES=$(( ${RAM_MIB:-256} << 20 ))   # the RAM of the configuration BIN was built for (buildroot 256, buildroot1g 1024)
 export PATH=$HOME/opt/apptainer-el7/bin:$PATH
 rel=$(sed -n "${SLURM_ARRAY_TASK_ID}p" "$LIST"); [ -n "$rel" ] || { echo "no line $SLURM_ARRAY_TASK_ID in $LIST"; exit 1; }
 R=$RES/$rel
@@ -24,10 +26,18 @@ echo "== $(date -Is) host=$(hostname) task=$SLURM_ARRAY_TASK_ID $rel bin=$BIN"
 [ -f "$R/DONE" ] && { echo "already done: $(cat "$R/DONE")"; exit 0; }
 # up to 8 tries with a random pause: when many tasks start together the PC's sshd refuses some connections (MaxStartups)
 ok=0
+if [ -n "${CKROOT:-}" ]; then
+  cp "$CKROOT/$rel"/{bootmem.bin,info.txt,state.txt} "$D/" \
+    && apptainer exec --cleanenv --bind "$D" --bind "$CKROOT" "${QSIF:-$SIF}" zstd -q -d "$CKROOT/$rel/ram.bin.zst" -o "$D/ram.bin" \
+    && [ "$(stat -c %s "$D/ram.bin" 2>/dev/null)" = $RAMBYTES ] && [ "$(stat -c %s "$D/bootmem.bin" 2>/dev/null)" = 4096 ] \
+    && [ -s "$D/info.txt" ] && ok=1
+  [ $ok = 1 ] || { echo "LOAD FAILED from $CKROOT/$rel"; exit 2; }
+fi
 for try in 1 2 3 4 5 6 7 8; do
+  [ $ok = 1 ] && break
   rsync -e "ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20" -a \
     --include=ram.bin --include=bootmem.bin --include=info.txt --include=state.txt --exclude='*' "$PC:wally/$rel/" "$D/" \
-    && [ "$(stat -c %s "$D/ram.bin" 2>/dev/null)" = 268435456 ] && [ "$(stat -c %s "$D/bootmem.bin" 2>/dev/null)" = 4096 ] \
+    && [ "$(stat -c %s "$D/ram.bin" 2>/dev/null)" = $RAMBYTES ] && [ "$(stat -c %s "$D/bootmem.bin" 2>/dev/null)" = 4096 ] \
     && [ -s "$D/info.txt" ] && { ok=1; break; }   # whole files only (the RAM image and the BOOTROM of the buildroot configuration)
   echo "fetch try $try failed, retrying"; sleep $(( 10 + RANDOM % 50 ))
 done

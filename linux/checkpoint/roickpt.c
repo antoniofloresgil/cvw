@@ -167,7 +167,8 @@ static void checkpoint(uint64_t k)
     fprintf(f, "interval_number %" PRIu64 "\ninterval %" PRIu64 "\nwarmup %" PRIu64 "\n"
             "instructions_since_boot %" PRIu64 "\ninstructions_since_roi_start %" PRIu64 "\n"
             "interval_starts_after %" PRId64 "\n",
-            k, interval, warmup, total, roi_insns, (int64_t)(k * interval - roi_insns));
+            k, interval, k * interval > warmup ? warmup : k * interval,  /* interval 0 has no room for a warm-up */
+            total, roi_insns, (int64_t)(k * interval - roi_insns));
     fclose(f);
     g_free(name);
     fprintf(stderr, "roickpt: checkpoint %" PRIu64 " at instruction %" PRIu64 " (pc %" PRIx64 ", priv %" PRIu64 ")\n",

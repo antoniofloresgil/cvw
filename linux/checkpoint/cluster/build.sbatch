@@ -14,9 +14,9 @@ echo "== $(date -Is) host=$(hostname) src=$SRC"
 [ -x "$BIN/Vtestbench" ] && { echo "BUILD OK (already built) $BIN/Vtestbench"; exit 0; }
 /usr/bin/time -v -o "$SRC/build-time.log" \
   apptainer exec --cleanenv --env WALLY="$SRC" "$SIF" \
-  make -C "$SRC/sim/verilator" WALLYCONF=buildroot TESTBENCH=testbench JOBS="${SLURM_CPUS_PER_TASK:-8}"
+  make -C "$SRC/sim/verilator" WALLYCONF="${CONF:-buildroot}" TESTBENCH=testbench JOBS="${SLURM_CPUS_PER_TASK:-8}"
 grep -E "Elapsed|Maximum resident" "$SRC/build-time.log"
 mkdir -p "$BIN.new"
-cp "$SRC/sim/verilator/wkdir/buildroot_testbench/Vtestbench" "$BIN.new/"
+cp "$SRC/sim/verilator/wkdir/${CONF:-buildroot}_testbench/Vtestbench" "$BIN.new/"
 mv "$BIN.new" "$BIN"
 echo "BUILD OK $BIN/Vtestbench $(sha256sum "$BIN/Vtestbench" | cut -c1-16)"
