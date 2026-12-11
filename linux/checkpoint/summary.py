@@ -21,12 +21,13 @@ import sys
 
 from measure import delta, hpm_lines, read_info
 
-METRICS = [("cpi", "CPI"), ("ctl", "ctl MPKI"), ("dir", "dir MPKI"), ("d", "D MPKI"), ("i", "I MPKI")]
+# bp: event 6 (BPWrongM, any instruction the predictor got wrong, as upstream Wally counts it); dir: event 7
+METRICS = [("cpi", "CPI"), ("bp", "BP MPKI"), ("dir", "dir MPKI"), ("d", "D MPKI"), ("i", "I MPKI")]
 
 
 def rates(c):
     k = c["instret"] / 1000
-    return {"cpi": c["cycles"] / c["instret"], "ctl": c["control_mispredicts"] / k, "dir": c["bp_dir_wrong"] / k,
+    return {"cpi": c["cycles"] / c["instret"], "bp": c["bp_wrong"] / k, "dir": c["bp_dir_wrong"] / k,
             "d": c["dcache_miss"] / k, "i": c["icache_miss"] / k}
 
 

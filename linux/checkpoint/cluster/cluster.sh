@@ -19,9 +19,10 @@
 #   cluster.sh prep <bench>...           one task per benchmark: profile, SimPoint and checkpoints (prep.sbatch)
 #   CONF=buildroot1g cluster.sh build    the simulator of the 1 GiB configuration
 #   CKROOT=ref cluster.sh submit <bench>...   run the checkpoints of ~/wally/ref/ckpt/<bench>/ (RAM_MIB=1024)
+#   CKROOT=ref WROOT=<dir> cluster.sh fetch <bench>...   their logs and info.txt into <dir>/<bench>/<k>/ (summary.py --suffix '')
 # CONF (default buildroot): the Wally configuration; QOS (default normal): the Slurm QOS of every job submitted.
 set -euo pipefail
-[ $# -ge 1 ] || { sed -n '2,22p' "$0" | sed 's/^# \?//'; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,23p' "$0" | sed 's/^# \?//'; exit 1; }
 HERE=$(dirname "$(realpath "$0")")
 WALLY=${WALLY:-$(realpath "$HERE/../../..")}
 WROOT=${WROOT:-/datos/xs-logs/spec-repro/out/wally}
@@ -133,7 +134,9 @@ fetch)
     shift
     for b in "$@"; do
         rsync -a --include='*/' --include=wsim.log --include=uart.out --include=time.log --include=DONE --exclude='*' \
-            "$HOST:wally/results/$b/" "$WROOT/$b/"
+            "$HOST:wally/results${CKROOT:+-ref}/$b/" "$WROOT/$b/"
+        # checkpoints made on the cluster: only their info.txt (the weights) comes back, for summary.py
+        [ -z "${CKROOT:-}" ] || rsync -a --include='*/' --include=info.txt --exclude='*' "$HOST:wally/ref/ckpt/$b/" "$WROOT/$b/"
         echo "$b: $(ls "$WROOT/$b"/*/DONE 2>/dev/null | wc -l) points done"
     done
     ;;
