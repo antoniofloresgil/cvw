@@ -54,8 +54,12 @@ fi
 ARGS+=" ${EXTRA:-}"
 echo "fetched $(stat -c %s "$D/ram.bin") bytes; $ARGS"
 cd "$D"
+# a long run (a whole-region reference) leaves its log so far in wsim.log.part every 10 minutes, in case it is killed
+( while sleep 600; do cp "$D/wsim.log" "$R/wsim.log.part" 2>/dev/null; done ) &
+copier=$!
 /usr/bin/time -v -o "$D/time.log" apptainer exec --cleanenv --bind "$D" "$SIF" "$BIN/Vtestbench" $ARGS > "$D/wsim.log" 2>&1
 rc=$?
+kill $copier 2>/dev/null; rm -f "$R/wsim.log.part"
 cp "$D/wsim.log" "$D/uart.out" "$D/time.log" "$R/" 2>/dev/null
 grep -E "Elapsed|Maximum resident" "$D/time.log"
 # the verdict is the testbench's own counter line at the limit, not the exit code or Slurm's state

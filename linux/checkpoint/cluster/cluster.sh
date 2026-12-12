@@ -137,6 +137,8 @@ fetch)
             "$HOST:wally/results${CKROOT:+-ref}/$b/" "$WROOT/$b/"
         # checkpoints made on the cluster: only their info.txt (the weights) comes back, for summary.py
         [ -z "${CKROOT:-}" ] || rsync -a --include='*/' --include=info.txt --exclude='*' "$HOST:wally/ref/ckpt/$b/" "$WROOT/$b/"
+        # and the profile's region line ("roibbv: ROI end at instruction ..., <n> in the ROI, interval ...")
+        [ -z "${CKROOT:-}" ] || remote "grep -h '^roibbv: ROI end' wally/ref/prof/$b/qemu.log" > "$WROOT/$b/region.txt"
         echo "$b: $(ls "$WROOT/$b"/*/DONE 2>/dev/null | wc -l) points done"
     done
     ;;
