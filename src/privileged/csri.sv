@@ -78,7 +78,7 @@ module csri import cvw::*; #(parameter cvw_t P) (
     else if (WriteSIEM) MIE_REGW <= (CSRWriteValM[13:0] & SIE_WRITE_MASK) | (MIE_REGW & ~SIE_WRITE_MASK); // only S fields // exclusion-tag: csri-write-sie
 
   assign LCOFIP = P.SSCOFPMF_SUPPORTED & MIP_REGW_writeable[13];
-  assign MIP_REGW = {LCOFIP, 1'b0, MExtInt,   1'b0, SExtInt | MIP_REGW_writeable[9], 1'b0,
+  assign MIP_REGW = {LCOFIP, 1'b0, MExtInt,   1'b0, (SExtInt & P.S_SUPPORTED) | MIP_REGW_writeable[9], 1'b0,
                      MTimerInt, 1'b0, STIP,                            1'b0,
                      MSwInt,    1'b0, MIP_REGW_writeable[1],           1'b0};
 endmodule
